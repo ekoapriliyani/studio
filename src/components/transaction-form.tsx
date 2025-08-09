@@ -40,6 +40,7 @@ export function TransactionForm({ addTransaction }: TransactionFormProps) {
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
       type: "Expense",
+      amount: undefined,
       description: "",
       date: new Date(),
     },
