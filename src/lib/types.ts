@@ -15,4 +15,5 @@ export const transactionFormSchema = z.object({
 
 export type Transaction = z.infer<typeof transactionFormSchema> & {
     id: string;
+    userId: string;
 };
