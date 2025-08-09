@@ -4,7 +4,8 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import type * as z from "zod"
 import { format } from "date-fns"
-import { CalendarIcon } from "lucide-react"
+import { CalendarIcon, Upload } from "lucide-react"
+import React from "react"
 
 import { cn } from "@/lib/utils"
 import { transactionFormSchema, type Transaction } from "@/lib/types"
@@ -29,6 +30,9 @@ import {
 } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Card, CardContent } from "@/components/ui/card"
+import { extractTotal } from "@/ai/flows/extract-total-flow"
 
 type TransactionFormProps = {
   addTransaction: (transaction: Omit<Transaction, 'id' | 'userId'>) => Promise<void>;
@@ -36,6 +40,9 @@ type TransactionFormProps = {
 
 export function TransactionForm({ addTransaction }: TransactionFormProps) {
   const { toast } = useToast();
+  const [isExtracting, setIsExtracting] = React.useState(false);
+  const fileInputRef = React.useRef<HTMLInputElement>(null);
+
   const form = useForm<z.infer<typeof transactionFormSchema>>({
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
@@ -59,9 +66,88 @@ export function TransactionForm({ addTransaction }: TransactionFormProps) {
     form.setValue("description", "");
   }
 
+  const handleReceiptUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+
+    setIsExtracting(true);
+    try {
+      const reader = new FileReader();
+      reader.onloadend = async () => {
+        const receiptDataUri = reader.result as string;
+        try {
+          const { total } = await extractTotal({ receiptDataUri });
+          form.setValue("amount", total);
+           toast({
+            title: "Success!",
+            description: `Extracted total: ${total}. Please fill in the rest of the details.`,
+          });
+        } catch (e) {
+            console.error(e);
+            toast({
+              title: "Error extracting total",
+              description: "Could not extract the total from the receipt. Please enter it manually.",
+              variant: "destructive",
+            });
+        } finally {
+            setIsExtracting(false);
+        }
+      };
+      reader.readAsDataURL(file);
+    } catch (error) {
+      console.error(error);
+      toast({
+        title: "Error",
+        description: "Failed to process receipt.",
+        variant: "destructive",
+      });
+      setIsExtracting(false);
+    }
+  };
+
+
   return (
+    <Tabs defaultValue="manual">
+      <TabsList className="grid w-full grid-cols-2">
+        <TabsTrigger value="manual">Manual Entry</TabsTrigger>
+        <TabsTrigger value="receipt">Upload Receipt</TabsTrigger>
+      </TabsList>
+      <TabsContent value="manual">
+        <Card>
+            <CardContent className="pt-6">
+                <TransactionFormFields form={form} onSubmit={onSubmit} />
+            </CardContent>
+        </Card>
+      </TabsContent>
+      <TabsContent value="receipt">
+        <Card>
+             <CardContent className="pt-6">
+                <div className="flex flex-col items-center justify-center space-y-4 p-8 border-dashed border-2 border-muted-foreground/50 rounded-lg">
+                    <input 
+                        type="file" 
+                        accept="image/*" 
+                        ref={fileInputRef} 
+                        onChange={handleReceiptUpload} 
+                        className="hidden" 
+                    />
+                    <Button onClick={() => fileInputRef.current?.click()} disabled={isExtracting}>
+                        <Upload className="mr-2 h-4 w-4" />
+                        {isExtracting ? 'Extracting...' : 'Upload Receipt'}
+                    </Button>
+                    <p className="text-sm text-muted-foreground">The AI will find the total for you.</p>
+                </div>
+                <TransactionFormFields form={form} onSubmit={onSubmit} />
+             </CardContent>
+        </Card>
+      </TabsContent>
+    </Tabs>
+  )
+}
+
+function TransactionFormFields({ form, onSubmit }: { form: any, onSubmit: any }) {
+    return (
     <Form {...form}>
-      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+      <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6 mt-4">
         <div className="grid md:grid-cols-2 gap-4">
           <FormField
             control={form.control}
@@ -155,5 +241,5 @@ export function TransactionForm({ addTransaction }: TransactionFormProps) {
         <Button type="submit" className="w-full">Save Transaction</Button>
       </form>
     </Form>
-  )
+    );
 }
