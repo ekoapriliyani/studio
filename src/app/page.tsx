@@ -1,7 +1,8 @@
+
 "use client";
 
 import { useState, useEffect } from 'react';
-import { collection, addDoc, getDocs, query, where, orderBy } from 'firebase/firestore';
+import { collection, addDoc, getDocs, query, where } from 'firebase/firestore';
 import { db, auth } from '@/lib/firebase';
 import { TransactionForm } from '@/components/transaction-form';
 import { TransactionsTable } from '@/components/transactions-table';
@@ -35,8 +36,7 @@ export default function Home() {
       try {
         const q = query(
           collection(db, "transactions"),
-          where("userId", "==", user.uid),
-          orderBy("date", "desc")
+          where("userId", "==", user.uid)
         );
         const querySnapshot = await getDocs(q);
         const transactionsData = querySnapshot.docs.map(doc => {
@@ -47,6 +47,8 @@ export default function Home() {
             date: data.date.toDate(),
           } as Transaction;
         });
+        // Sort transactions by date client-side
+        transactionsData.sort((a, b) => b.date.getTime() - a.date.getTime());
         setTransactions(transactionsData);
       } catch (error) {
         console.error("Error fetching transactions: ", error);
@@ -71,8 +73,15 @@ export default function Home() {
     try {
       const transactionWithUser = { ...transaction, userId: user.uid };
       const docRef = await addDoc(collection(db, "transactions"), transactionWithUser);
-      const newTransaction = { ...transactionWithUser, id: docRef.id };
-      setTransactions(prev => [newTransaction, ...prev]);
+      const newTransaction = { ...transactionWithUser, id: docRef.id, date: transaction.date };
+      
+      // Add and re-sort
+      setTransactions(prev => {
+        const updatedTransactions = [newTransaction, ...prev];
+        updatedTransactions.sort((a, b) => b.date.getTime() - a.date.getTime());
+        return updatedTransactions;
+      });
+
     } catch (error) {
        console.error("Error adding transaction: ", error);
        toast({
