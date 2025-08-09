@@ -31,7 +31,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 type TransactionFormProps = {
-  addTransaction: (transaction: Omit<Transaction, 'id'>) => void;
+  addTransaction: (transaction: Omit<Transaction, 'id'>) => Promise<void>;
 }
 
 export function TransactionForm({ addTransaction }: TransactionFormProps) {
@@ -40,20 +40,23 @@ export function TransactionForm({ addTransaction }: TransactionFormProps) {
     resolver: zodResolver(transactionFormSchema),
     defaultValues: {
       type: "Expense",
-      amount: undefined,
+      amount: 0,
       description: "",
       date: new Date(),
     },
   });
 
-  function onSubmit(values: z.infer<typeof transactionFormSchema>) {
-    addTransaction(values);
+  async function onSubmit(values: z.infer<typeof transactionFormSchema>) {
+    await addTransaction(values);
     toast({
       title: "Success!",
       description: "Your transaction has been saved.",
     });
     form.reset();
     form.setValue("date", new Date());
+    form.setValue("amount", 0);
+    form.setValue("type", "Expense");
+    form.setValue("description", "");
   }
 
   return (

@@ -1,40 +1,59 @@
 "use client";
 
 import { useState, useEffect } from 'react';
+import { collection, addDoc, getDocs, query, orderBy } from 'firebase/firestore';
+import { db } from '@/lib/firebase';
 import { TransactionForm } from '@/components/transaction-form';
 import { TransactionsTable } from '@/components/transactions-table';
 import type { Transaction } from '@/lib/types';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { useToast } from "@/hooks/use-toast";
+
 
 export default function Home() {
   const [transactions, setTransactions] = useState<Transaction[]>([]);
-  const [isClient, setIsClient] = useState(false);
+  const { toast } = useToast();
 
   useEffect(() => {
-    setIsClient(true);
-    try {
-      const storedTransactions = localStorage.getItem("transactions");
-      if (storedTransactions) {
-        const parsed = JSON.parse(storedTransactions, (key, value) => {
-          if (key === 'date') return new Date(value);
-          return value;
+    const fetchTransactions = async () => {
+      try {
+        const q = query(collection(db, "transactions"), orderBy("date", "desc"));
+        const querySnapshot = await getDocs(q);
+        const transactionsData = querySnapshot.docs.map(doc => {
+          const data = doc.data();
+          return {
+            id: doc.id,
+            ...data,
+            date: data.date.toDate(), // Convert Firestore Timestamp to Date
+          } as Transaction;
         });
-        setTransactions(parsed);
+        setTransactions(transactionsData);
+      } catch (error) {
+        console.error("Error fetching transactions: ", error);
+        toast({
+          title: "Error",
+          description: "Failed to fetch transactions.",
+          variant: "destructive",
+        });
       }
+    };
+
+    fetchTransactions();
+  }, [toast]);
+
+  const addTransaction = async (transaction: Omit<Transaction, 'id'>) => {
+    try {
+      const docRef = await addDoc(collection(db, "transactions"), transaction);
+      const newTransaction = { ...transaction, id: docRef.id };
+      setTransactions(prev => [newTransaction, ...prev]);
     } catch (error) {
-      console.error("Failed to parse transactions from localStorage", error);
+       console.error("Error adding transaction: ", error);
+       toast({
+        title: "Error",
+        description: "Failed to save transaction.",
+        variant: "destructive",
+      });
     }
-  }, []);
-
-  useEffect(() => {
-    if (isClient) {
-      localStorage.setItem("transactions", JSON.stringify(transactions));
-    }
-  }, [transactions, isClient]);
-
-  const addTransaction = (transaction: Omit<Transaction, 'id'>) => {
-    const newTransaction = { ...transaction, id: crypto.randomUUID() };
-    setTransactions(prev => [newTransaction, ...prev]);
   };
 
   return (
